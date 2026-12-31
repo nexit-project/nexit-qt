@@ -1,0 +1,20 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "nexit-qt (amd64)",
+      "description": "The build directory is in the home directory, since a Windows drive in WSL is slow",
+      "generator": "Ninja",
+      "binaryDir": "$env{HOME}/nexit-qt-build",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "check", "configurePreset": "default", "targets": "check" },
+    { "name": "sysroot", "configurePreset": "default", "targets": "sysroot" },
+    { "name": "host", "configurePreset": "default", "targets": "host" },
+    { "name": "qt", "configurePreset": "default", "targets": "qt" }
+  ]
+}

@@ -1,0 +1,40 @@
+[submodule "qtbase"]
+	path = third_party/qtbase
+	url = https://github.com/qt/qtbase.git
+	branch = 6.12
+	shallow = true
+[submodule "qtshadertools"]
+	path = third_party/qtshadertools
+	url = https://github.com/qt/qtshadertools.git
+	branch = 6.12
+	shallow = true
+[submodule "qtsvg"]
+	path = third_party/qtsvg
+	url = https://github.com/qt/qtsvg.git
+	branch = 6.12
+	shallow = true
+[submodule "qtimageformats"]
+	path = third_party/qtimageformats
+	url = https://github.com/qt/qtimageformats.git
+	branch = 6.12
+	shallow = true
+[submodule "qtdeclarative"]
+	path = third_party/qtdeclarative
+	url = https://github.com/qt/qtdeclarative.git
+	branch = 6.12
+	shallow = true
+[submodule "qtwayland"]
+	path = third_party/qtwayland
+	url = https://github.com/qt/qtwayland.git
+	branch = 6.12
+	shallow = true
+[submodule "qtmultimedia"]
+	path = third_party/qtmultimedia
+	url = https://github.com/qt/qtmultimedia.git
+	branch = 6.12
+	shallow = true
+[submodule "qttools"]
+	path = third_party/qttools
+	url = https://github.com/qt/qttools.git
+	branch = 6.12
+	shallow = true
