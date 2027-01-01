@@ -1,0 +1,17 @@
+Build on FreeBSD
+
+Qt skips the whole module everywhere but on Linux, macOS and QNX. What the
+compositor library uses (libwayland-server, EGL, libdrm, xkbcommon) is in
+FreeBSD as well.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -18,7 +18,7 @@
+ )
+ qt_internal_project_setup()
+ 
+-if(NOT MACOS AND NOT QNX AND (ANDROID OR NOT LINUX))
++if(NOT MACOS AND NOT QNX AND NOT FREEBSD AND (ANDROID OR NOT LINUX))
+     message(NOTICE "Skipping the build as the condition \"LINUX OR MACOS OR QNX\" is not met.")
+     return()
+ endif()

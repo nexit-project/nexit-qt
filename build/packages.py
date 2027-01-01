@@ -12,7 +12,8 @@ import pathlib
 import sys
 import urllib.request
 
-# Only needed when programs run, not for compiling against the libraries.
+# Dependencies that are only needed when programs run, not for compiling against
+# the libraries. Named on the command line, they are downloaded.
 SKIP = ("llvm", "perl5", "python3", "py3", "spirv-", "mesa-dri", "hwdata")
 
 ALPHABET = "ybndrfg8ejkmcpqxot1uwisza345h769"
@@ -32,10 +33,10 @@ def main():
             package = json.loads(line)
             packages[package["name"]] = package
 
-    chosen = set()
+    chosen, named = set(), set(todo)
     while todo:
         name = todo.pop()
-        if name in chosen or name.startswith(SKIP):
+        if name in chosen or (name.startswith(SKIP) and name not in named):
             continue
         if name not in packages:
             sys.exit(f"error: FreeBSD has no package {name}")

@@ -60,6 +60,7 @@ A CMake project of our own is configured for nexit with
 | `third_party/qtimageformats` | WebP, TIFF and other image formats |
 | `third_party/qtmultimedia` | Sound and video, with FFmpeg and PipeWire |
 | `third_party/qttools` | Translations and diagnostics |
+| `patches/<module>` | What has to differ for nexit. Applied to the copy that is built, never to the submodule |
 
 ## License
 

@@ -7,7 +7,7 @@
 # BUILD_DIR/nexit     the result: Qt for nexit, as it is to be put in /
 #
 # The submodules are never changed: their committed sources are copied to
-# BUILD_DIR/src.
+# BUILD_DIR/src, and patches/<module>/*.patch are applied there.
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,13 +48,13 @@ deps() {
 	[ -n "$(apt-cache madison "clang-$LLVM")" ] ||
 		die "this system has no package clang-$LLVM; add the repository from https://apt.llvm.org first"
 	sudo apt-get install -y --no-install-recommends \
-		build-essential cmake ninja-build git python3 perl curl zstd xz-utils pkg-config libwayland-bin \
+		build-essential cmake ninja-build git patch python3 perl curl zstd xz-utils pkg-config libwayland-bin \
 		"clang-$LLVM" "clang-tools-$LLVM" "lld-$LLVM" "llvm-$LLVM"
 }
 
 check() {
 	[ "$(uname -s)" = Linux ] || die "this builds on Linux; on Windows use WSL 2"
-	for tool in cmake ninja git python3 perl curl zstd xz pkg-config wayland-scanner; do
+	for tool in cmake ninja git patch python3 perl curl zstd xz pkg-config wayland-scanner; do
 		command -v "$tool" >/dev/null || die "$tool is missing; run: sh build/qt.sh deps"
 	done
 	for tool in clang clang++ ld.lld llvm-ar; do
@@ -118,17 +118,25 @@ sysroot() {
 	echo "$want" >"$stamps/sysroot"
 }
 
-# Copies module $1, when its commit is another one.
+# Copies module $1 and applies its patches, when its commit or they are others.
 source_of() {
 	commit=$(git -C "$repo/third_party/$1" rev-parse HEAD) || die "cannot read third_party/$1"
-	if is_done "src-$1" "$commit"; then return; fi
+	patches=
+	for p in "$repo/patches/$1"/*.patch; do
+		[ ! -f "$p" ] || patches="$patches $(sha256sum <"$p" | cut -d' ' -f1)"
+	done
+	if is_done "src-$1" "$commit$patches"; then return; fi
 	say "Copying $1"
 	rm -rf "${src:?}/${1:?}"
 	mkdir -p "$src/$1"
 	git -C "$repo/third_party/$1" archive --format=tar -o "$src/module.tar" "$commit"
 	tar -xf "$src/module.tar" -C "$src/$1"
 	rm -f "${src:?}/module.tar"
-	echo "$commit" >"$stamps/src-$1"
+	for p in "$repo/patches/$1"/*.patch; do
+		[ ! -f "$p" ] || patch -d "$src/$1" -p1 --fuzz=0 --no-backup-if-mismatch <"$p" ||
+			die "$p does not apply"
+	done
+	echo "$commit$patches" >"$stamps/src-$1"
 }
 
 # Builds and installs module $2 for $1 (host or nexit), configured with the rest.
@@ -137,8 +145,10 @@ module() {
 	shift 2
 	source_of "$name"
 	# Contains the previous module's sum, so that a module is built again when
-	# one before it was.
-	chain=$(echo "$chain $commit $*" | sha256sum | cut -d' ' -f1)
+	# one before it was. The patches are about nexit only, so they do not
+	# count for the tools of this computer.
+	[ "$kind" = nexit ] || patches=
+	chain=$(echo "$chain $commit$patches $*" | sha256sum | cut -d' ' -f1)
 	if is_done "$kind-$name" "$chain"; then return; fi
 	say "Building $name ($kind)"
 	obj=$BUILD_DIR/obj/$kind/$name
@@ -147,6 +157,9 @@ module() {
 	cmake --build "$obj" --parallel "$JOBS"
 	cmake --install "$obj" >"$obj/install.log" ||
 		{ tail "$obj/install.log" >&2; die "$name cannot be installed"; }
+	# Qt skips a module that does not support the system, without an error.
+	grep -qE '^-- (Installing|Up-to-date):' "$obj/install.log" ||
+		die "$name has installed nothing: Qt has skipped it, see the output of cmake above"
 	echo "$chain" >"$stamps/$kind-$name"
 }
 
@@ -162,7 +175,8 @@ host() {
 				-DFEATURE_widgets=OFF -DFEATURE_sql=OFF -DFEATURE_testlib=OFF -DFEATURE_printsupport=OFF \
 				-DFEATURE_xcb=OFF -DFEATURE_eglfs=OFF -DFEATURE_linuxfb=OFF -DFEATURE_vulkan=OFF \
 				-DINPUT_opengl=no -DFEATURE_glib=OFF -DFEATURE_icu=OFF -DFEATURE_openssl=OFF ;;
-		qtshadertools | qtdeclarative | qtwayland)
+		# qtsvg is for svgtoqml, a tool of qtdeclarative.
+		qtshadertools | qtsvg | qtdeclarative | qtwayland)
 			module host "$m" -DCMAKE_INSTALL_PREFIX="$host" -DCMAKE_PREFIX_PATH="$host" \
 				-DCMAKE_C_COMPILER="$LLVM_BIN/clang" -DCMAKE_CXX_COMPILER="$LLVM_BIN/clang++" ;;
 		qttools) # for lupdate and lrelease, the translations
@@ -182,6 +196,8 @@ qt() {
 		if [ "$m" = qtbase ]; then
 			# Wayland and the screen itself (KMS), without X11. What the shell
 			# cannot do without is ON, so that configuring fails if it is missing.
+			# mtdev is only for old touch screens without libinput, and its
+			# linux/input.h clashes with FreeBSD's dev/evdev/input.h in Qt.
 			module nexit qtbase \
 				-DCMAKE_TOOLCHAIN_FILE="$repo/cmake/nexit.toolchain.cmake" \
 				-DQT_HOST_PATH="$host" \
@@ -190,7 +206,7 @@ qt() {
 				-DINSTALL_INCLUDEDIR=include/qt6 -DINSTALL_MKSPECSDIR=lib/qt6/mkspecs \
 				-DINPUT_opengl=es2 -DFEATURE_egl=ON -DFEATURE_vulkan=ON \
 				-DFEATURE_eglfs=ON -DFEATURE_kms=ON -DFEATURE_gbm=ON \
-				-DFEATURE_libinput=ON -DFEATURE_xkbcommon=ON -DFEATURE_wayland=ON \
+				-DFEATURE_libinput=ON -DFEATURE_mtdev=OFF -DFEATURE_xkbcommon=ON -DFEATURE_wayland=ON \
 				-DFEATURE_fontconfig=ON -DFEATURE_dbus=ON -DFEATURE_icu=ON \
 				-DFEATURE_xcb=OFF -DFEATURE_glib=OFF -DFEATURE_sql=OFF \
 				-DFEATURE_system_freetype=ON -DFEATURE_system_harfbuzz=ON \
@@ -198,7 +214,13 @@ qt() {
 				-DFEATURE_system_pcre2=ON -DFEATURE_system_doubleconversion=ON
 		else
 			case $m in
-			qtmultimedia) set -- -DFEATURE_ffmpeg=ON -DFEATURE_pipewire=ON -DFEATURE_gstreamer=OFF ;;
+			# Without QtQuickTest: its qmltestrunner needs one for this computer
+			# as well, and the host Qt is built without the library for tests.
+			qtdeclarative) set -- -DCMAKE_DISABLE_FIND_PACKAGE_Qt6Test=ON ;;
+			# Linked to PipeWire: loading it at run time needs a source file that
+			# Qt only builds for Linux and Android.
+			qtmultimedia) set -- -DFEATURE_ffmpeg=ON -DFEATURE_pipewire=ON \
+				-DFEATURE_pipewire_symbolloader=OFF -DFEATURE_gstreamer=OFF ;;
 			qttools) set -- -DFEATURE_assistant=OFF -DFEATURE_designer=OFF -DFEATURE_clang=OFF -DFEATURE_qdoc=OFF ;;
 			*) set -- ;;
 			esac
